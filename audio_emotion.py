@@ -3,6 +3,7 @@ from funasr import AutoModel
 
 MODEL_NAME = "emotion2vec/emotion2vec_plus_base"
 
+
 def load_audio_classifier():
     print("Loading audio emotion model...")
     return AutoModel(
@@ -13,6 +14,7 @@ def load_audio_classifier():
         disable_pbar=True,
         disable_log=True,
     )
+
 
 def classify_audio(model, audio):
     # Return {"angry": 1.0, "happy": 0.0, ...} for 16 kHz float32 audio, highest score first

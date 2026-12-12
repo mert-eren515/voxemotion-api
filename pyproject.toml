@@ -1,0 +1,12 @@
+# Tool settings only: the API is run straight from this folder, it is not an installable package.
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+# pycodestyle, pyflakes, import order, bugbear, pyupgrade and the FastAPI rules
+select = ["E", "F", "W", "I", "B", "UP", "FAST"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

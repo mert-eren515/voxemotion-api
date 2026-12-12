@@ -12,6 +12,7 @@ from speech_to_text import SUPPORTED_LANGUAGES, load_audio_file, load_model, tra
 models = {}
 inference_lock = threading.Lock()  # models are shared, so run one request at a time
 
+
 @asynccontextmanager
 async def lifespan(app):
     # Every upload is decoded by ffmpeg, so fail fast instead of erroring on each request
@@ -22,14 +23,18 @@ async def lifespan(app):
     models["audio_emotion"] = load_audio_classifier()
     yield
 
+
 app = FastAPI(title="VoxEmotion", lifespan=lifespan)
+
 
 @app.post("/analyze")
 def analyze(audio: UploadFile = File(...), language: str | None = Form(None)):
     if language:
         language = language.strip().lower()
         if language not in SUPPORTED_LANGUAGES:
-            raise HTTPException(400, f"Unsupported language code: '{language}'. Use an ISO 639-1 code such as 'tr' or 'en'.")
+            raise HTTPException(
+                400, f"Unsupported language code: '{language}'. Use an ISO 639-1 code such as 'tr' or 'en'."
+            )
     else:
         language = None  # let Whisper detect it
 
