@@ -1,3 +1,4 @@
 .venv/
-audio-test-files/
 __pycache__/
+.pytest_cache/
+.ruff_cache/
