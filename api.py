@@ -8,7 +8,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 
 from audio_emotion import classify_audio, load_audio_classifier
-from speech_to_text import SUPPORTED_LANGUAGES, load_audio_file, load_model, transcribe
+from speech_to_text import SAMPLE_RATE, SUPPORTED_LANGUAGES, load_audio_file, load_model, transcribe
+
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # whole request body; larger requests get 413
+MAX_AUDIO_SECONDS = 10 * 60  # longer audio gets 413, since one request holds the models until it is done
 
 models = {}
 inference_lock = threading.Lock()  # models are shared, so run one request at a time
@@ -35,7 +38,7 @@ def audio_suffix(filename):
     return suffix if re.fullmatch(r"\.[A-Za-z0-9]{1,10}", suffix) else ".wav"
 
 
-@app.post("/analyze")
+@app.post("/analyze", max_body_size=MAX_UPLOAD_BYTES)
 def analyze(audio: UploadFile = File(...), language: str | None = Form(None)):
     if language:
         language = language.strip().lower()
@@ -55,6 +58,8 @@ def analyze(audio: UploadFile = File(...), language: str | None = Form(None)):
             samples = load_audio_file(tmp.name)
         except RuntimeError:
             raise HTTPException(400, "Could not decode the audio file.")
+        if len(samples) > MAX_AUDIO_SECONDS * SAMPLE_RATE:
+            raise HTTPException(413, f"Audio is longer than the limit of {MAX_AUDIO_SECONDS // 60:g} minutes.")
         with inference_lock:
             transcript, language = transcribe(models["whisper"], samples, language)
             if not transcript:

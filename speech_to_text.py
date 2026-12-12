@@ -1,6 +1,7 @@
 import whisper
 
 SUPPORTED_LANGUAGES = set(whisper.tokenizer.LANGUAGES)
+SAMPLE_RATE = whisper.audio.SAMPLE_RATE  # load_audio_file returns this many samples per second (16 kHz)
 # On silence/noise Whisper can hallucinate subtitle phrases, so drop segments it thinks are probably not speech
 NO_SPEECH_THRESHOLD = 0.6
 

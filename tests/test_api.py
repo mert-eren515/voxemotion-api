@@ -103,6 +103,38 @@ def test_temporary_file_is_always_removed(client, wav_bytes, whisper_model, monk
     assert list(tmp_path.iterdir()) == []
 
 
+def test_upload_over_25_mb_is_rejected(client, whisper_model):
+    response = post_audio(client, b"\0" * (25 * 1024 * 1024 + 1))
+
+    assert response.status_code == 413
+    assert whisper_model.calls == []
+
+
+def test_upload_under_25_mb_gets_past_the_size_limit(client):
+    response = post_audio(client, b"\0" * (24 * 1024 * 1024))
+
+    # Rejected for not being audio, so the size limit let it through
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Could not decode the audio file."}
+
+
+def test_audio_longer_than_the_limit_is_rejected(client, wav_bytes, whisper_model, monkeypatch, tmp_path):
+    monkeypatch.setattr(api, "MAX_AUDIO_SECONDS", 0.5)  # the test audio is 1 second long
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+
+    response = post_audio(client, wav_bytes)
+
+    assert response.status_code == 413
+    assert response.json()["detail"].startswith("Audio is longer than")
+    assert whisper_model.calls == []
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_the_limits_are_25_mb_and_10_minutes():
+    assert api.MAX_UPLOAD_BYTES == 25 * 1024 * 1024
+    assert api.MAX_AUDIO_SECONDS == 10 * 60
+
+
 def test_odd_file_name_does_not_leave_files_behind(client, wav_bytes, monkeypatch, tmp_path):
     # On Windows "x.wav:stream" names an NTFS alternate data stream; deleting the stream would keep the file
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
