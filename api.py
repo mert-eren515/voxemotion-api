@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import tempfile
 import threading
@@ -27,6 +28,13 @@ async def lifespan(app):
 app = FastAPI(title="VoxEmotion", lifespan=lifespan)
 
 
+def audio_suffix(filename):
+    # Keep a plain extension such as ".mp3" and fall back to ".wav" for anything else. On Windows a name
+    # like "a.wav:x" would write to a hidden NTFS stream, and deleting the stream would leave the file behind.
+    suffix = os.path.splitext(filename or "")[1]
+    return suffix if re.fullmatch(r"\.[A-Za-z0-9]{1,10}", suffix) else ".wav"
+
+
 @app.post("/analyze")
 def analyze(audio: UploadFile = File(...), language: str | None = Form(None)):
     if language:
@@ -39,10 +47,10 @@ def analyze(audio: UploadFile = File(...), language: str | None = Form(None)):
         language = None  # let Whisper detect it
 
     # ffmpeg needs a file on disk; keep the original extension so it can guess the format
-    suffix = os.path.splitext(audio.filename or "")[1] or ".wav"
-    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
-        tmp.write(audio.file.read())
+    tmp = tempfile.NamedTemporaryFile(suffix=audio_suffix(audio.filename), delete=False)
     try:
+        with tmp:
+            shutil.copyfileobj(audio.file, tmp)  # in chunks, so a large upload is not held in memory at once
         try:
             samples = load_audio_file(tmp.name)
         except RuntimeError:

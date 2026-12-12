@@ -103,6 +103,47 @@ def test_temporary_file_is_always_removed(client, wav_bytes, whisper_model, monk
     assert list(tmp_path.iterdir()) == []
 
 
+def test_odd_file_name_does_not_leave_files_behind(client, wav_bytes, monkeypatch, tmp_path):
+    # On Windows "x.wav:stream" names an NTFS alternate data stream; deleting the stream would keep the file
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+
+    response = post_audio(client, wav_bytes, filename="speech.wav:stream")
+
+    assert response.status_code == 200
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_temporary_file_is_removed_when_saving_the_upload_fails(client, wav_bytes, monkeypatch, tmp_path):
+    def disk_full(source, target, *args):
+        target.write(b"partial")
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setattr(api.shutil, "copyfileobj", disk_full)
+
+    with pytest.raises(OSError, match="No space left"):
+        post_audio(client, wav_bytes)
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("filename", "suffix"),
+    [
+        ("speech.mp3", ".mp3"),
+        ("Voice.M4A", ".M4A"),
+        ("clip.webm", ".webm"),
+        ("recording", ".wav"),
+        ("", ".wav"),
+        (None, ".wav"),
+        ("speech.wav:stream", ".wav"),
+        ("bad.w a v", ".wav"),
+        ("long.abcdefghijk", ".wav"),
+    ],
+)
+def test_audio_suffix_keeps_only_plain_extensions(filename, suffix):
+    assert api.audio_suffix(filename) == suffix
+
+
 def test_startup_fails_without_ffmpeg(monkeypatch):
     monkeypatch.setattr(api.shutil, "which", lambda name: None)
 
