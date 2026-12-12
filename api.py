@@ -4,8 +4,10 @@ import shutil
 import tempfile
 import threading
 from contextlib import asynccontextmanager
+from typing import Annotated
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel, Field
 
 from audio_emotion import classify_audio, load_audio_classifier
 from speech_to_text import SAMPLE_RATE, SUPPORTED_LANGUAGES, load_audio_file, load_model, transcribe
@@ -38,8 +40,19 @@ def audio_suffix(filename):
     return suffix if re.fullmatch(r"\.[A-Za-z0-9]{1,10}", suffix) else ".wav"
 
 
+class AnalyzeResponse(BaseModel):
+    transcript: str
+    language: str = Field(description="ISO 639-1 code: the one sent, or the one Whisper detected")
+    emotion: str = Field(description="The emotion with the highest score")
+    confidence: float = Field(description="The score of that emotion, between 0 and 1")
+    scores: dict[str, float] = Field(description="The score of every emotion, highest first")
+
+
 @app.post("/analyze", max_body_size=MAX_UPLOAD_BYTES)
-def analyze(audio: UploadFile = File(...), language: str | None = Form(None)):
+def analyze(
+    audio: Annotated[UploadFile, File()],
+    language: Annotated[str | None, Form()] = None,
+) -> AnalyzeResponse:
     if language:
         language = language.strip().lower()
         if language not in SUPPORTED_LANGUAGES:
@@ -69,10 +82,10 @@ def analyze(audio: UploadFile = File(...), language: str | None = Form(None)):
         os.remove(tmp.name)
 
     emotion = list(scores)[0]  # scores is sorted highest first, so the first key is the top emotion
-    return {
-        "transcript": transcript,
-        "language": language,
-        "emotion": emotion,
-        "confidence": scores[emotion],
-        "scores": scores,
-    }
+    return AnalyzeResponse(
+        transcript=transcript,
+        language=language,
+        emotion=emotion,
+        confidence=scores[emotion],
+        scores=scores,
+    )
