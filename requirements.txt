@@ -1,8 +1,9 @@
+# Versions tested together on Python 3.14 (Windows, NVIDIA GPU)
 # CUDA build of torch for the GPU; plain pip installs a CPU-only build on Windows
 --extra-index-url https://download.pytorch.org/whl/cu130
 torch==2.14.0+cu130
-openai-whisper
-funasr
-fastapi
-uvicorn
-python-multipart
+openai-whisper==20250625
+funasr==1.4.29
+fastapi==0.168.0  # api.py uses max_body_size, which older releases such as 0.142 do not have
+uvicorn==0.56.0
+python-multipart==0.0.34
