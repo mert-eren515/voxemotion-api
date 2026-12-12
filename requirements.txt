@@ -1,0 +1,8 @@
+# CUDA build of torch for the GPU; plain pip installs a CPU-only build on Windows
+--extra-index-url https://download.pytorch.org/whl/cu130
+torch==2.14.0+cu130
+openai-whisper
+funasr
+fastapi
+uvicorn
+python-multipart
