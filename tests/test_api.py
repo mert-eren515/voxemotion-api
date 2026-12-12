@@ -1,0 +1,119 @@
+import tempfile
+
+import numpy as np
+import pytest
+from fakes import segment
+from fastapi.testclient import TestClient
+
+import api
+
+
+def post_audio(client, data, filename="speech.wav", language=None):
+    form = {} if language is None else {"language": language}
+    return client.post("/analyze", files={"audio": (filename, data, "audio/wav")}, data=form)
+
+
+def test_returns_transcript_language_and_emotion(client, wav_bytes, whisper_model):
+    response = post_audio(client, wav_bytes)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "transcript": "Merhaba dünya.",
+        "language": "tr",
+        "emotion": "happy",
+        "confidence": 0.85,
+        "scores": {"happy": 0.85, "angry": 0.1, "unknown": 0.05},
+    }
+    assert list(response.json()["scores"]) == ["happy", "angry", "unknown"]  # highest first
+    assert whisper_model.calls[0]["language"] is None  # no language given, so Whisper detects it
+
+
+def test_both_models_get_the_decoded_16khz_audio(client, wav_bytes, whisper_model, emotion_model):
+    post_audio(client, wav_bytes)
+
+    audio = whisper_model.calls[0]["audio"]
+    assert audio.dtype == np.float32
+    assert len(audio) == pytest.approx(16000, abs=160)
+    assert emotion_model.calls[0]["audio"] is audio
+
+
+@pytest.mark.parametrize(("given", "used"), [("tr", "tr"), (" EN ", "en")])
+def test_language_is_trimmed_and_lowercased(client, wav_bytes, whisper_model, given, used):
+    response = post_audio(client, wav_bytes, language=given)
+
+    assert response.status_code == 200
+    assert response.json()["language"] == used
+    assert whisper_model.calls[0]["language"] == used
+
+
+def test_empty_language_lets_whisper_detect_it(client, wav_bytes, whisper_model):
+    response = post_audio(client, wav_bytes, language="")
+
+    assert response.status_code == 200
+    assert whisper_model.calls[0]["language"] is None
+
+
+@pytest.mark.parametrize("language", ["xx", "turkish"])
+def test_unsupported_language_is_rejected(client, wav_bytes, whisper_model, language):
+    response = post_audio(client, wav_bytes, language=language)
+
+    expected = f"Unsupported language code: '{language}'. Use an ISO 639-1 code such as 'tr' or 'en'."
+    assert response.status_code == 400
+    assert response.json() == {"detail": expected}
+    assert whisper_model.calls == []
+
+
+def test_data_that_is_not_audio_is_rejected(client, whisper_model):
+    response = post_audio(client, b"this is not audio")
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Could not decode the audio file."}
+    assert whisper_model.calls == []
+
+
+def test_audio_without_speech_is_rejected(client, wav_bytes, whisper_model, emotion_model):
+    whisper_model.segments = [segment(" Altyazı M.K.", no_speech_prob=0.9)]
+
+    response = post_audio(client, wav_bytes)
+
+    assert response.status_code == 422
+    assert response.json() == {"detail": "No speech detected in the audio."}
+    assert emotion_model.calls == []
+
+
+def test_missing_audio_is_a_validation_error(client):
+    response = client.post("/analyze", data={"language": "tr"})
+
+    assert response.status_code == 422
+
+
+def test_file_name_without_extension_is_still_decoded(client, wav_bytes):
+    assert post_audio(client, wav_bytes, filename="recording").status_code == 200
+
+
+@pytest.mark.parametrize(("case", "status"), [("ok", 200), ("not_audio", 400), ("no_speech", 422)])
+def test_temporary_file_is_always_removed(client, wav_bytes, whisper_model, monkeypatch, tmp_path, case, status):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    if case == "no_speech":
+        whisper_model.segments = []
+
+    response = post_audio(client, b"not audio" if case == "not_audio" else wav_bytes)
+
+    assert response.status_code == status
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_startup_fails_without_ffmpeg(monkeypatch):
+    monkeypatch.setattr(api.shutil, "which", lambda name: None)
+
+    with pytest.raises(RuntimeError, match="ffmpeg was not found"), TestClient(api.app):
+        pass
+
+
+def test_startup_loads_both_models_once(monkeypatch):
+    monkeypatch.setattr(api, "models", {})
+    monkeypatch.setattr(api, "load_model", lambda: "whisper-model")
+    monkeypatch.setattr(api, "load_audio_classifier", lambda: "emotion-model")
+
+    with TestClient(api.app):
+        assert api.models == {"whisper": "whisper-model", "audio_emotion": "emotion-model"}
