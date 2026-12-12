@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Install Ruff (the version pinned in requirements-dev.txt)
+        run: pip install "$(grep '^ruff==' requirements-dev.txt)"
+      - run: ruff check .
+      - run: ruff format --check .
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install dependencies
+        # The runner has no GPU, so install the CPU build of the pinned torch version instead of the CUDA build.
+        # The tests use fake models, so they behave the same on either build.
+        run: |
+          pip install "$(grep '^torch==' requirements.txt | cut -d+ -f1)" --index-url https://download.pytorch.org/whl/cpu
+          grep -v -e '^torch==' -e '^--extra-index-url' requirements.txt > "$RUNNER_TEMP/requirements.txt"
+          grep -v '^-r ' requirements-dev.txt > "$RUNNER_TEMP/requirements-dev.txt"
+          pip install -r "$RUNNER_TEMP/requirements.txt" -r "$RUNNER_TEMP/requirements-dev.txt"
+      - run: pytest

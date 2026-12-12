@@ -1,5 +1,7 @@
 # VoxEmotion API
 
+[![CI](https://github.com/mert-eren515/voxemotion-api/actions/workflows/ci.yml/badge.svg)](https://github.com/mert-eren515/voxemotion-api/actions/workflows/ci.yml)
+
 An HTTP API that takes a speech recording and returns what was said and how it was said: a transcript from
 [Whisper](https://github.com/openai/whisper) (`small` model) and an emotion from
 [emotion2vec+ base](https://huggingface.co/emotion2vec/emotion2vec_plus_base), both run locally.
@@ -82,6 +84,9 @@ ruff format .
 
 The tests replace both models with fakes and generate their audio in code, so they need no GPU, model download
 or audio files. ffmpeg must be on `PATH`.
+
+GitHub Actions runs Ruff and the tests on every push and pull request (`.github/workflows/ci.yml`). The runner has
+no GPU, so it installs the CPU build of the same torch version.
 
 ## Project layout
 
