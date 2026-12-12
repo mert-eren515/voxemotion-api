@@ -19,6 +19,15 @@ def test_scores_are_rounded_to_four_decimals():
     assert audio_emotion.classify_audio(model, "audio") == {"sad": 0.8765, "happy": 0.1235}
 
 
+def test_order_comes_from_the_scores_before_rounding():
+    model = FakeEmotionModel(["吃惊/surprised", "开心/happy"], [0.00011, 0.00014])
+
+    scores = audio_emotion.classify_audio(model, "audio")
+
+    assert scores == {"happy": 0.0001, "surprised": 0.0001}
+    assert list(scores) == ["happy", "surprised"]
+
+
 def test_equal_scores_keep_the_model_order():
     model = FakeEmotionModel(["中立/neutral", "开心/happy"], [0.5, 0.5])
 

@@ -183,10 +183,13 @@ def test_startup_fails_without_ffmpeg(monkeypatch):
         pass
 
 
-def test_startup_loads_both_models_once(monkeypatch):
+def test_startup_loads_both_models_once(monkeypatch, caplog):
     monkeypatch.setattr(api, "models", {})
     monkeypatch.setattr(api, "load_model", lambda: "whisper-model")
     monkeypatch.setattr(api, "load_audio_classifier", lambda: "emotion-model")
+    caplog.set_level("INFO")
 
     with TestClient(api.app):
         assert api.models == {"whisper": "whisper-model", "audio_emotion": "emotion-model"}
+    assert "Loading Whisper model..." in caplog.messages
+    assert "Loading audio emotion model..." in caplog.messages

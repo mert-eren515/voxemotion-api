@@ -1,3 +1,4 @@
+import numpy as np
 import whisper
 
 SUPPORTED_LANGUAGES = set(whisper.tokenizer.LANGUAGES)
@@ -6,21 +7,19 @@ SAMPLE_RATE = whisper.audio.SAMPLE_RATE  # load_audio_file returns this many sam
 NO_SPEECH_THRESHOLD = 0.6
 
 
-def load_model(name="small"):
-    print("Loading Whisper model...")
+def load_model(name: str = "small") -> whisper.Whisper:
     return whisper.load_model(name)
 
 
-def load_audio_file(path):
-    # Decodes any format ffmpeg understands (wav, mp3, m4a, ogg, webm...) into 16 kHz mono float32
+def load_audio_file(path: str) -> np.ndarray:
+    # Decodes any format ffmpeg understands (wav, mp3, m4a, ogg, webm...) into 16 kHz mono float32.
+    # Raises RuntimeError if ffmpeg cannot decode it
     return whisper.load_audio(path)
 
 
-def transcribe(model, audio, language=None):
-    # Return (text, language). If language is None, Whisper detects it
+def transcribe(model: whisper.Whisper, audio: np.ndarray, language: str | None = None) -> tuple[str, str]:
+    """Return (text, language). If language is None, Whisper detects it."""
     result = model.transcribe(audio, language=language, fp16=False)
-    segments = []
-    for s in result["segments"]:  # For every sentence fragment Whisper finds
-        if s["no_speech_prob"] < NO_SPEECH_THRESHOLD:
-            segments.append(s["text"])
-    return "".join(segments).strip(), result["language"]
+    # Keep the sentence fragments Whisper thinks are speech
+    speech = [s["text"] for s in result["segments"] if s["no_speech_prob"] < NO_SPEECH_THRESHOLD]
+    return "".join(speech).strip(), result["language"]

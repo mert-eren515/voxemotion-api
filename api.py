@@ -1,3 +1,4 @@
+import logging
 import os
 import re
 import shutil
@@ -15,17 +16,20 @@ from speech_to_text import SAMPLE_RATE, SUPPORTED_LANGUAGES, load_audio_file, lo
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # whole request body; larger requests get 413
 MAX_AUDIO_SECONDS = 10 * 60  # longer audio gets 413, since one request holds the models until it is done
 
+logger = logging.getLogger("uvicorn.error")  # uvicorn's logger, so messages appear among the server's own lines
 models = {}
 inference_lock = threading.Lock()  # models are shared, so run one request at a time
 
 
 @asynccontextmanager
-async def lifespan(app):
+async def lifespan(app: FastAPI):
     # Every upload is decoded by ffmpeg, so fail fast instead of erroring on each request
     if shutil.which("ffmpeg") is None:
         raise RuntimeError("ffmpeg was not found on PATH. Install it (https://ffmpeg.org) and restart the API.")
     # Load the models once at startup instead of on every request
+    logger.info("Loading Whisper model...")
     models["whisper"] = load_model()
+    logger.info("Loading audio emotion model...")
     models["audio_emotion"] = load_audio_classifier()
     yield
 
@@ -33,7 +37,7 @@ async def lifespan(app):
 app = FastAPI(title="VoxEmotion", lifespan=lifespan)
 
 
-def audio_suffix(filename):
+def audio_suffix(filename: str | None) -> str:
     # Keep a plain extension such as ".mp3" and fall back to ".wav" for anything else. On Windows a name
     # like "a.wav:x" would write to a hidden NTFS stream, and deleting the stream would leave the file behind.
     suffix = os.path.splitext(filename or "")[1]
@@ -70,7 +74,7 @@ def analyze(
         try:
             samples = load_audio_file(tmp.name)
         except RuntimeError:
-            raise HTTPException(400, "Could not decode the audio file.")
+            raise HTTPException(400, "Could not decode the audio file.") from None
         if len(samples) > MAX_AUDIO_SECONDS * SAMPLE_RATE:
             raise HTTPException(413, f"Audio is longer than the limit of {MAX_AUDIO_SECONDS // 60:g} minutes.")
         with inference_lock:
@@ -81,7 +85,7 @@ def analyze(
     finally:
         os.remove(tmp.name)
 
-    emotion = list(scores)[0]  # scores is sorted highest first, so the first key is the top emotion
+    emotion = next(iter(scores))  # scores is sorted highest first, so the first key is the top emotion
     return AnalyzeResponse(
         transcript=transcript,
         language=language,
